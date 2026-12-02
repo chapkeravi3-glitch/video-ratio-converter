@@ -59,16 +59,19 @@ def find_cascade(name):
 @st.cache_resource
 def load_detectors():
     front = profile = None
-    p1 = find_cascade("haarcascade_frontalface_default.xml")
-    if p1:
-        c = cv2.CascadeClassifier(p1)
-        if not c.empty():
-            front = c
-    p2 = find_cascade("haarcascade_profileface.xml")
-    if p2:
-        c = cv2.CascadeClassifier(p2)
-        if not c.empty():
-            profile = c
+    try:
+        p1 = find_cascade("haarcascade_frontalface_default.xml")
+        if p1:
+            c = cv2.CascadeClassifier(p1)
+            if not c.empty():
+                front = c
+        p2 = find_cascade("haarcascade_profileface.xml")
+        if p2:
+            c = cv2.CascadeClassifier(p2)
+            if not c.empty():
+                profile = c
+    except Exception:
+        front = profile = None
     return front, profile
 
 
@@ -277,6 +280,11 @@ st.caption("वीडियो को स्मार्ट क्रॉप स�
 if not FFMPEG:
     st.error("ffmpeg नहीं मिला। packages.txt और requirements.txt GitHub में डालिए।")
     st.stop()
+
+_front, _profile = load_detectors()
+if _front is None:
+    st.warning("चेहरा पहचानने वाला टूल इस सर्वर पर नहीं चला, इसलिए 'ऑटो' में भी बीच के हिस्से से क्रॉप होगा। "
+               "requirements.txt में opencv-python-headless<5 रखिए।")
 
 files = st.file_uploader(
     "वीडियो अपलोड करें (एक या कई)",
