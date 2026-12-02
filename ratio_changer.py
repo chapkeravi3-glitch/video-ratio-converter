@@ -25,11 +25,50 @@ def get_ffmpeg():
 FFMPEG = get_ffmpeg()
 
 
+def find_cascade(name):
+    """Haar फ़ाइल कई जगह ढूँढता है; न मिले तो इंटरनेट से डाउनलोड करता है।"""
+    candidates = []
+    try:
+        candidates.append(cv2.data.haarcascades)
+    except Exception:
+        pass
+    candidates.append(os.path.join(os.path.dirname(cv2.__file__), "data"))
+    candidates.append("/usr/share/opencv4/haarcascades")
+    candidates.append("/usr/share/opencv/haarcascades")
+    candidates.append(os.path.join(tempfile.gettempdir(), "haar_cache"))
+    for c in candidates:
+        p = os.path.join(c, name)
+        if os.path.exists(p):
+            return p
+
+    try:
+        import urllib.request
+        cache = os.path.join(tempfile.gettempdir(), "haar_cache")
+        os.makedirs(cache, exist_ok=True)
+        dest = os.path.join(cache, name)
+        url = ("https://raw.githubusercontent.com/opencv/opencv/master/"
+               "data/haarcascades/" + name)
+        urllib.request.urlretrieve(url, dest)
+        if os.path.exists(dest):
+            return dest
+    except Exception:
+        pass
+    return None
+
+
 @st.cache_resource
 def load_detectors():
-    base = cv2.data.haarcascades
-    front = cv2.CascadeClassifier(base + "haarcascade_frontalface_default.xml")
-    profile = cv2.CascadeClassifier(base + "haarcascade_profileface.xml")
+    front = profile = None
+    p1 = find_cascade("haarcascade_frontalface_default.xml")
+    if p1:
+        c = cv2.CascadeClassifier(p1)
+        if not c.empty():
+            front = c
+    p2 = find_cascade("haarcascade_profileface.xml")
+    if p2:
+        c = cv2.CascadeClassifier(p2)
+        if not c.empty():
+            profile = c
     return front, profile
 
 
@@ -72,14 +111,16 @@ def detect_subject(frame, front, profile):
     sh, sw = gray.shape[:2]
     min_size = max(20, int(0.04 * min(sh, sw)))
 
-    faces = front.detectMultiScale(gray, 1.1, 5, minSize=(min_size, min_size))
-    if len(faces) == 0:
+    faces = []
+    if front is not None:
+        faces = front.detectMultiScale(gray, 1.1, 5, minSize=(min_size, min_size))
+    if len(faces) == 0 and profile is not None:
         faces = profile.detectMultiScale(gray, 1.1, 5, minSize=(min_size, min_size))
-    if len(faces) == 0:
-        flipped = cv2.flip(gray, 1)
-        f2 = profile.detectMultiScale(flipped, 1.1, 5, minSize=(min_size, min_size))
-        if len(f2) > 0:
-            faces = np.array([[sw - x - fw_, y, fw_, fh_] for (x, y, fw_, fh_) in f2])
+        if len(faces) == 0:
+            flipped = cv2.flip(gray, 1)
+            f2 = profile.detectMultiScale(flipped, 1.1, 5, minSize=(min_size, min_size))
+            if len(f2) > 0:
+                faces = np.array([[sw - x - fw_, y, fw_, fh_] for (x, y, fw_, fh_) in f2])
     if len(faces) == 0:
         return None
 
